@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "Vision Pose Cropper",
+  "version": "2.0",
+  "description": "Detect poses in web videos using MediaPipe - with persistent detection window",
+
+  "permissions": ["activeTab", "tabs", "scripting", "windows"],
+
+  "host_permissions": ["<all_urls>"],
+
+  "background": {
+    "service_worker": "background.js"
+  },
+
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content_script.js"],
+      "run_at": "document_idle"
+    }
+  ],
+
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Vision Pose Cropper"
+  },
+
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "detector.html",
+        "detector.js",
+        "panel-controls.js",
+        "sandbox.html",
+        "sandbox.js",
+        "vision_bundle.js",
+        "mediapipe/*",
+        "pose_landmarker_lite.task",
+        "pose_landmarker_heavy.task"
+      ],
+      "matches": ["<all_urls>"]
+    }
+  ],
+
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-modals; script-src 'self' 'unsafe-inline' 'unsafe-eval'; child-src 'self';"
+  },
+
+  "sandbox": {
+    "pages": ["sandbox.html"]
+  }
+}
