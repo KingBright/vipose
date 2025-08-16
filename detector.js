@@ -4,6 +4,9 @@ console.log("[Detector] 修复版本已加载");
 
 const startButton = document.getElementById('startButton');
 const stopButton = document.getElementById('stopButton');
+const recordStartButton = document.getElementById('recordStartButton');
+const recordStopButton = document.getElementById('recordStopButton');
+const exportButton = document.getElementById('exportButton');
 const statusElement = document.getElementById('status');
 const outputCanvas = document.getElementById('outputCanvas');
 const outputCtx = outputCanvas.getContext('2d', { willReadFrequently: true });
@@ -29,6 +32,10 @@ let videoRect = null;
 let animationFrameId = null;
 
 let latestPoseResults = null;
+
+// --- 录制功能状态 ---
+let isRecording = false;
+let recordedPoseData = [];
 
 // --- 动态配置 ---
 let dynamicConfig = {
@@ -271,6 +278,14 @@ function createConfigPanel() {
 function handleDetectionResult(results) {
     latestPoseResults = results;
     isDetecting = false;
+
+    if (isRecording && results && results.landmarks && results.landmarks.length > 0) {
+        const frameData = {
+            timestamp: performance.now(),
+            landmarks: JSON.parse(JSON.stringify(results.landmarks)) // Deep copy
+        };
+        recordedPoseData.push(frameData);
+    }
     
     if (lastAnalysisStartTime > 0) {
         lastLatency = performance.now() - lastAnalysisStartTime;
@@ -338,6 +353,61 @@ initialize();
 
 startButton.addEventListener('click', startCapture);
 stopButton.addEventListener('click', stopCapture);
+recordStartButton.addEventListener('click', startRecording);
+recordStopButton.addEventListener('click', stopRecording);
+exportButton.addEventListener('click', exportData);
+
+function startRecording() {
+    isRecording = true;
+    recordedPoseData = [];
+
+    recordStartButton.style.display = 'none';
+    recordStopButton.style.display = 'block';
+    exportButton.disabled = true;
+
+    addDebugLog('开始录制姿态数据...', 'success');
+}
+
+function stopRecording() {
+    isRecording = false;
+
+    recordStartButton.style.display = 'block';
+    recordStopButton.style.display = 'none';
+
+    if (recordedPoseData.length > 0) {
+        exportButton.disabled = false;
+        addDebugLog(`录制结束。共记录 ${recordedPoseData.length} 帧。`, 'success');
+    } else {
+        addDebugLog('录制结束。未记录任何数据。', 'warning');
+    }
+}
+
+function exportData() {
+    if (recordedPoseData.length === 0) {
+        addDebugLog('没有可导出的数据。', 'warning');
+        return;
+    }
+
+    const dataStr = JSON.stringify({
+        source: 'Vision Pose Cropper',
+        recordedAt: new Date().toISOString(),
+        frameCount: recordedPoseData.length,
+        poses: recordedPoseData
+    }, null, 2);
+
+    const blob = new Blob([dataStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'pose_data.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    addDebugLog(`数据已导出为 pose_data.json`, 'success');
+}
 
 async function ensureContentScriptInjected(tabId) {
     try {
@@ -426,6 +496,12 @@ async function startCapture() {
                 stopButton.style.display = 'block';
 
                 isProcessing = true;
+
+                // 显示录制和导出按钮
+                recordStartButton.style.display = 'block';
+                exportButton.style.display = 'block';
+                exportButton.disabled = true;
+
                 processFrame();
             } else {
                 requestAnimationFrame(waitForStreamReady);
@@ -447,6 +523,12 @@ function stopCapture() {
         cancelAnimationFrame(animationFrameId);
         animationFrameId = null;
     }
+
+    // 停止录制（如果正在进行）
+    if (isRecording) {
+        stopRecording();
+    }
+
     isProcessing = false;
     isDetecting = false;
     detectionQueue.length = 0;
@@ -473,6 +555,14 @@ function stopCapture() {
     const panel = document.querySelector('.config-panel');
     if (panel) panel.style.display = 'none';
     
+    // 隐藏录制按钮并重置状态
+    recordStartButton.style.display = 'none';
+    recordStopButton.style.display = 'none';
+    exportButton.style.display = 'none';
+    exportButton.disabled = true;
+    recordedPoseData = [];
+    isRecording = false;
+
     addDebugLog('捕获已停止');
 }
 
